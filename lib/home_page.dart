@@ -57,6 +57,18 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() => loading = false);
   }
 
+  Future<void> _carregarLocais() async {
+    try {
+      final r = await (Api.estados(f.pais), Api.cidades(f.pais, f.estado)).wait;
+      if (mounted) {
+        setState(() {
+          cat.estados = r.$1;
+          cat.cidades = r.$2;
+        });
+      }
+    } catch (_) {}
+  }
+
   void _aplicar() {
     ap = f.copy();
     _carregar();
@@ -75,11 +87,13 @@ class _HomePageState extends State<HomePage> {
         ..hospedeiro = null
         ..hospedeiroId = null
         ..pais = null
+        ..estado = null
         ..cidade = null
         ..inicio = null
         ..fim = null;
     });
     ap = Filtros();
+    _carregarLocais();
     _carregar();
   }
 
@@ -102,7 +116,22 @@ class _HomePageState extends State<HomePage> {
             f.doencaId = cat.idDe(cat.doencas, v);
           })),
           const SizedBox(height: 12),
-          Drop('País', f.pais, _n(cat.paises), (v) => setState(() => f.pais = v)),
+          Drop('País', f.pais, _n(cat.paises), (v) {
+            setState(() {
+              f.pais = v;
+              f.estado = null;
+              f.cidade = null;
+            });
+            _carregarLocais();
+          }),
+          const SizedBox(height: 12),
+          Drop('Estado', f.estado, _n(cat.estados), (v) {
+            setState(() {
+              f.estado = v;
+              f.cidade = null;
+            });
+            _carregarLocais();
+          }),
           const SizedBox(height: 12),
           Drop('Cidade', f.cidade, _n(cat.cidades), (v) => setState(() => f.cidade = v)),
           const SizedBox(height: 12),
@@ -148,7 +177,7 @@ class _HomePageState extends State<HomePage> {
       );
 
   String get _subtitulo {
-    final p = [ap.doenca, ap.hospedeiro, ap.cidade, ap.pais].whereType<String>().toList();
+    final p = [ap.doenca, ap.hospedeiro, ap.cidade, ap.estado, ap.pais].whereType<String>().toList();
     return p.isEmpty ? 'Todas as zoonoses · Brasil, Uruguai e Argentina' : p.join(' · ');
   }
 

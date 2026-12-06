@@ -21,6 +21,8 @@ class _DetailPageState extends State<DetailPage> {
   List<Bolha> bolhas = [];
   Crescimento? cr;
   List<Fonte> fontes = [];
+  List<Opcao> estados = [], cidades = []; // listas locais (cascata país → estado → cidade)
+  int? selId; // publicação selecionada
   bool loading = true;
   String? erro;
 
@@ -34,6 +36,19 @@ class _DetailPageState extends State<DetailPage> {
       intervalo = 'Personalizado';
     }
     _carregar();
+    _carregarLocais();
+  }
+
+  Future<void> _carregarLocais() async {
+    try {
+      final r = await (Api.estados(f.pais), Api.cidades(f.pais, f.estado)).wait;
+      if (mounted) {
+        setState(() {
+          estados = r.$1;
+          cidades = r.$2;
+        });
+      }
+    } catch (_) {}
   }
 
   void _preset(int dias) {
@@ -54,10 +69,24 @@ class _DetailPageState extends State<DetailPage> {
       bolhas = r.$1;
       cr = r.$2;
       fontes = r.$3;
+      selId = null;
     } catch (e) {
       erro = 'Não foi possível carregar os dados: $e';
     }
     if (mounted) setState(() => loading = false);
+  }
+
+  Set<String> get _destaque {
+    Fonte? s;
+    for (final p in fontes) {
+      if (p.id == selId) s = p;
+    }
+    if (s == null) return {};
+    return {
+      for (final b in bolhas)
+        for (final dd in b.doencas)
+          if (s.contribui(b, dd)) chave(b, dd),
+    };
   }
 
   List<String> _n(List<Opcao> l) => l.map((e) => e.nome).toList();
@@ -87,7 +116,31 @@ class _DetailPageState extends State<DetailPage> {
                 f.hospedeiro = v;
                 f.hospedeiroId = widget.cat.idDe(widget.cat.hospedeiros, v);
               }))),
-          SizedBox(width: 180, child: Drop('REGIÃO', f.pais, _n(widget.cat.paises), (v) => setState(() => f.pais = v), hint: 'Todo o bioma Pampa')),
+          SizedBox(
+            width: 170,
+            child: Drop('PAÍS', f.pais, _n(widget.cat.paises), (v) {
+              setState(() {
+                f.pais = v;
+                f.estado = null;
+                f.cidade = null;
+              });
+              _carregarLocais();
+            }, hint: 'Todo o bioma Pampa'),
+          ),
+          SizedBox(
+            width: 170,
+            child: Drop('ESTADO', f.estado, _n(estados), (v) {
+              setState(() {
+                f.estado = v;
+                f.cidade = null;
+              });
+              _carregarLocais();
+            }),
+          ),
+          SizedBox(
+            width: 170,
+            child: Drop('CIDADE', f.cidade, _n(cidades), (v) => setState(() => f.cidade = v)),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: teal, padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16)),
             onPressed: _carregar,
@@ -113,25 +166,16 @@ class _DetailPageState extends State<DetailPage> {
           const Text('Bolhas por agrupamento geográfico · período selecionado', style: TextStyle(fontSize: 11, color: muted)),
           const SizedBox(height: 10),
           SizedBox(
-            height: 380,
+            height: 460,
             child: Container(
               decoration: BoxDecoration(color: const Color(0xFFE3ECEA), borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.all(8),
-              child: PampaMap(bolhas: bolhas, mostrarMortes: true),
+              child: PampaMap(bolhas: bolhas, mostrarMortes: true, destaque: _destaque),
             ),
           ),
           const SizedBox(height: 10),
-          const Row(children: [
-            Icon(Icons.circle, size: 10, color: teal),
-            SizedBox(width: 4),
-            Text('Ocorrências', style: TextStyle(fontSize: 11, color: muted)),
-            SizedBox(width: 16),
-            Icon(Icons.circle, size: 10, color: red),
-            SizedBox(width: 4),
-            Text('Mortes', style: TextStyle(fontSize: 11, color: muted)),
-            Spacer(),
-            Text('Tamanho da bolha = volume de ocorrências', style: TextStyle(fontSize: 11, color: muted)),
-          ]),
+          const Text('Cor = zoonose · tamanho = ocorrências · passe o mouse na bolha para ver os detalhes',
+              style: TextStyle(fontSize: 11, color: muted)),
         ]),
       );
 
@@ -179,31 +223,49 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  Widget _card(Fonte p) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Box(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (p.origem.isNotEmpty)
-              Text(p.origem.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: teal)),
-            const SizedBox(height: 4),
-            Text(p.titulo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: ink)),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: const Color(0xFFDDEFEA), borderRadius: BorderRadius.circular(6)),
-              child: const Text('Resumo da IA', style: TextStyle(fontSize: 10, color: teal)),
-            ),
-            const SizedBox(height: 8),
-            Text(p.resumo, style: const TextStyle(fontSize: 12.5, height: 1.4, color: Color(0xFF3B4F4A))),
-            const Divider(height: 20),
-            InkWell(
-              onTap: p.link.isEmpty ? null : () => launchUrl(Uri.parse(p.link), mode: LaunchMode.externalApplication),
-              child: Text('${Uri.tryParse(p.link)?.host ?? ''} · Ler publicação original ↗',
-                  style: const TextStyle(fontSize: 12, color: teal, fontWeight: FontWeight.w500)),
-            ),
-          ]),
+  Widget _card(Fonte p) {
+    final sel = selId == p.id;
+    final semBolha = sel && _destaque.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => setState(() => selId = sel ? null : p.id),
+          child: Box(
+            destaque: sel,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (p.origem.isNotEmpty)
+                Text(p.origem.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: teal)),
+              const SizedBox(height: 4),
+              Text(p.titulo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: ink)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFFDDEFEA), borderRadius: BorderRadius.circular(6)),
+                child: const Text('Resumo da IA', style: TextStyle(fontSize: 10, color: teal)),
+              ),
+              const SizedBox(height: 8),
+              Text(p.resumo.isEmpty || p.resumo == 'null' ? 'Resumo indisponível neste idioma.' : p.resumo,
+                  style: const TextStyle(fontSize: 12.5, height: 1.4, color: Color(0xFF3B4F4A))),
+              if (semBolha)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Nenhuma bolha no mapa corresponde a esta publicação (local sem coordenadas).',
+                      style: TextStyle(fontSize: 11, color: muted)),
+                ),
+              const Divider(height: 20),
+              InkWell(
+                onTap: p.link.isEmpty ? null : () => launchUrl(Uri.parse(p.link), mode: LaunchMode.externalApplication),
+                child: Text('${Uri.tryParse(p.link)?.host ?? ''} · Ler publicação original ↗',
+                    style: const TextStyle(fontSize: 12, color: teal, fontWeight: FontWeight.w500)),
+              ),
+            ]),
+          ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _publicacoes() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -215,6 +277,7 @@ class _DetailPageState extends State<DetailPage> {
           ),
         ]),
         const Text('Conhecimento para apoiar a vigilância', style: TextStyle(fontSize: 12, color: muted)),
+        const Text('Toque em uma publicação para destacar a bolha no mapa.', style: TextStyle(fontSize: 11, color: muted)),
         const SizedBox(height: 12),
         if (fontes.isEmpty && !loading) const Text('Nenhuma publicação encontrada.', style: TextStyle(color: muted)),
         ...fontes.map(_card),

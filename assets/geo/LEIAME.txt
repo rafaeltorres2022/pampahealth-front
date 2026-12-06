@@ -1,0 +1,5 @@
+Coloque aqui os arquivos gerados por tools/preparar_geo.py:
+  pampa.geojson     área do bioma (o mapa é recortado nela)
+  paises.geojson    um polígono por país (cor de preenchimento + fronteira)
+  divisoes.geojson  municípios / departamentos (limites finos)
+Sem esses arquivos o app usa contornos aproximados embutidos.
