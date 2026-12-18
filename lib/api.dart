@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'auth.dart';
 
-/// Altere com: flutter run --dart-define=API_BASE=https://seu-host/api/v1
+/// Altere com: flutter run --dart-define=API_BASE=https://SEUUSUARIO.pythonanywhere.com/api/v1
 const apiBase =
     String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:8000/api/v1');
 
@@ -250,7 +251,22 @@ class Fonte {
 class Api {
   static Future<dynamic> _get(String path, Map<String, String> q) async {
     final uri = Uri.parse('$apiBase$path').replace(queryParameters: q.isEmpty ? null : q);
-    final r = await http.get(uri, headers: {'Accept': 'application/json'});
+    final usado = Auth.token;
+    var r = await http.get(uri, headers: Auth.headers);
+    if (r.statusCode == 401 && usado != null) {
+      // token de acesso vencido (~1 h): renova e repete uma vez. Se outra chamada já
+      // renovou (o token mudou), só repete.
+      final renovou = Auth.token != usado || await Auth.renovar();
+      if (!renovou) {
+        Auth.sessaoExpirou(); // refresh recusado: o AuthGate volta ao login
+        throw Exception('Sessão expirada. Faça login novamente.');
+      }
+      r = await http.get(uri, headers: Auth.headers);
+    }
+    if (r.statusCode == 401) {
+      Auth.sessaoExpirou();
+      throw Exception('Sessão expirada. Faça login novamente.');
+    }
     if (r.statusCode != 200) {
       var msg = 'HTTP ${r.statusCode}';
       try {

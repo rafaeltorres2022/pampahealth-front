@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'auth.dart';
 import 'detail_page.dart';
 import 'widgets.dart';
 
@@ -235,10 +236,22 @@ class _HomePageState extends State<HomePage> {
                     child: const Icon(Icons.eco_outlined, color: Colors.white, size: 20),
                   ),
                   const SizedBox(width: 10),
-                  const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('VigiaPampa', style: TextStyle(fontWeight: FontWeight.w600, color: ink)),
-                    Text('Monitoramento epidemiológico do bioma Pampa', style: TextStyle(fontSize: 10, color: muted)),
-                  ]),
+                  const Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('VigiaPampa', style: TextStyle(fontWeight: FontWeight.w600, color: ink)),
+                      Text('Monitoramento epidemiológico do bioma Pampa', style: TextStyle(fontSize: 10, color: muted)),
+                    ]),
+                  ),
+                  if (wide && Auth.usuario != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Text(Auth.usuario!, style: const TextStyle(fontSize: 12, color: muted)),
+                    ),
+                  IconButton(
+                    tooltip: 'Sair${Auth.usuario == null ? '' : ' (${Auth.usuario})'}',
+                    icon: const Icon(Icons.logout, color: muted, size: 22),
+                    onPressed: Auth.sair,
+                  ),
                 ]),
               ),
               Expanded(
